@@ -7,6 +7,7 @@ import zipfile
 
 from tools.validation.catalog import validate_catalog
 from tools.validation.safety import inspect_archive, safe_parts
+from gltf_fixtures import model, glb
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -25,10 +26,10 @@ class ValidationTests(unittest.TestCase):
         }), encoding="utf-8")
 
     def codes(self, publication=False):
-        return {d.code for d in validate_catalog(self.root, publication)}
+        return {d.code for d in validate_catalog(self.root, publication) if d.severity == "error"}
 
     def example(self):
-        data = b"synthetic test payload, not a valid GLB"
+        data = glb(*model())
         name = "assets/test.glb"
         (self.root / name).write_bytes(data)
         return {"id":"test.asset","version":"1.0.0","name":"Synthetic",

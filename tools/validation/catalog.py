@@ -8,6 +8,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from .diagnostics import Diagnostic
 from .safety import local_file
 from .xml_schema import validate_package, verify_schemas
+from .gltf import validate_gltf
 
 ROOTS = ("assets", "examples/mvr")
 
@@ -88,6 +89,13 @@ def validate_catalog(root, publication=False):
                     error("FILE_HASH", name, "SHA-256 mismatch", "integrity")
                 if file.suffix.lower() in (".gdtf", ".mvr"):
                     diagnostics.extend(validate_package(file, name))
+                elif file.suffix.lower() in (".glb", ".gltf"):
+                    allowed = []
+                    for dependency in asset["files"]:
+                        if dependency["role"] == "dependency":
+                            allowed.append(local_file(root, dependency["path"]))
+                    names = asset.get("animations") if record["role"] == "primary" else None
+                    diagnostics.extend(validate_gltf(file, name, allowed, names))
             except (OSError, ValueError) as exc:
                 error("FILE_READ", name, str(exc), "integrity")
         for notice in asset["rights"]["notices"]:
