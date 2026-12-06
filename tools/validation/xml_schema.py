@@ -110,12 +110,28 @@ def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT):
         diagnostics.extend(validate_mvr_semantics(root, label))
     return diagnostics
 
-def validate_package(path, label=None, schema_root=SCHEMA_ROOT):
+def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None):
     label = label or str(path)
     descriptor = SCHEMAS.get(path.suffix.lower())
     if descriptor is None:
         return [Diagnostic("UNSUPPORTED_FORMAT", "coverage", label,
                            "Format validator not implemented")]
+    from .embedded import Budget, validate_embedded
+    budget = budget or Budget()
+    # Reserve declared decompression work before streaming archive integrity.
+    # This includes nested packages with no model files to stage.
+    try:
+        budget.check()
+        with zipfile.ZipFile(path) as archive:
+            size = sum(item.file_size for item in archive.infolist())
+        if size > budget.remaining:
+            raise ValueError("Cumulative archive decompression budget exceeded")
+        budget.remaining -= size
+    except ValueError as exc:
+        return [Diagnostic("RESOURCE_VALIDATION_LIMIT_OR_READ", "integrity", label, str(exc))]
+    except (OSError, EOFError, RuntimeError, zipfile.BadZipFile):
+        # Let the existing integrity checker produce its usual diagnostic.
+        pass
     diagnostics = inspect_archive(path, descriptor.member, label)
     if diagnostics:
         return diagnostics
@@ -130,4 +146,7 @@ def validate_package(path, label=None, schema_root=SCHEMA_ROOT):
                 data = stream.read(MAX_XML + 1)
     except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
         return [Diagnostic("XML_READ", "integrity", internal, str(exc))]
-    return validate_document(data, descriptor, internal, schema_root)
+    diagnostics = validate_document(data, descriptor, internal, schema_root)
+    if not any(d.severity == "error" for d in diagnostics):
+        diagnostics.extend(validate_embedded(path, parse_xml(data), descriptor.kind, label, schema_root, budget))
+    return diagnostics

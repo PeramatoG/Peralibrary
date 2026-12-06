@@ -30,4 +30,6 @@ Reference syntax follows the [pinned specification](https://github.com/mvrdevelo
 
 These rules do not reject virtual channels or geometry references merely because they exist, and do not assume one break per fixture. Defaults are evaluated without mutating the document.
 
-Pending: other node-link resolution, geometry break mapping and resources, effective DMX offset/break expansion, mode-dependent function ranges and defaults, revision and physical-data checks. The implemented subset is not a complete semantic validator; the publication guard remains active.
+Pending: other node-link resolution, geometry break mapping and remaining resource semantics, effective DMX offset/break expansion, mode-dependent function ranges and defaults, revision and physical-data checks. The implemented subset is not a complete semantic validator; the publication guard remains active.
+
+See [embedded resource coverage](embedded-coverage.md) for packaged model and media checks.

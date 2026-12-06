@@ -8,7 +8,7 @@ from .diagnostics import Diagnostic
 RUNNER = Path(__file__).with_name("gltf_runner.cjs")
 VERSION = "2.0.0-dev.3.10"
 
-def validate_gltf(path, label=None, allowed=None, declared_animations=None):
+def validate_gltf(path, label=None, allowed=None, declared_animations=None, mvr_geometry=False):
     label = label or str(path)
     diagnostics = []
     def add(code, category, message, severity="error"):
@@ -44,6 +44,9 @@ def validate_gltf(path, label=None, allowed=None, declared_animations=None):
             add("GLTF_ERRORS", "gltf-validator", "Validator reported errors")
         for failure in payload["failures"]:
             add("GLTF_RESOURCE", "integrity", f"{failure['uri']}: {failure['message']}")
+        if mvr_geometry and payload.get("requiredExtensions"):
+            add("MVR_GLTF_REQUIRED_EXTENSIONS", "semantic",
+                "MVR 1.6 Table 46 requires extensionsRequired to be empty")
         names = payload["animations"]
         if declared_animations is not None and names is not None:
             if sorted(declared_animations) != sorted(name for name in names if name is not None):
