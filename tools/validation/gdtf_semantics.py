@@ -3,6 +3,7 @@ from collections import Counter, deque
 
 from .diagnostics import Diagnostic
 from .gdtf_dmx import validate_dmx
+from .gdtf_footprint import validate_footprints
 
 SPEC = "GDTF 1.2 / DIN SPEC 15800:2022-02"
 
@@ -14,7 +15,7 @@ def validate_gdtf_semantics(root, label):
     """Run after successful structural validation.
 
     These checks cover a subset of the rules identified in the official
-    XSD header. They do not infer a DMX footprint or physical values.
+    XSD header. Footprint calculation is conservative; physical values are not inferred.
     """
     diagnostics = []
     def error(code, element, message, section):
@@ -153,4 +154,5 @@ def validate_gdtf_semantics(root, label):
             diagnostics.append(Diagnostic("GDTF_GEOMETRY_REFERENCE_CYCLE",
                 "integrity", label, "GeometryReference graph contains a cycle; finite expansion is impossible"))
     diagnostics.extend(validate_dmx(fixture, label))
+    diagnostics.extend(validate_footprints(fixture, label))
     return diagnostics
