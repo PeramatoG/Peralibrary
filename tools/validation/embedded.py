@@ -180,10 +180,14 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
                 dimensions = 1024 if name in gdtf_limited_images else None
                 diagnostics.extend(validate_image(data, suffix, f"{label}!/{name}", dimensions))
 
+            raw_buffers = {name for name in names if PurePosixPath(name).suffix.lower() == '.bin'} if kind == 'mvr' else set()
             if not models and not nested:
+                for name in sorted(raw_buffers):
+                    add('RESOURCE_BUFFER_UNVERIFIED', 'No model references this buffer', name, 'coverage', 'warning')
                 return diagnostics
             with tempfile.TemporaryDirectory(prefix="peralibrary-") as temp:
                 staged = stage(archive, Path(temp), budget)
+                used_resources = set()
                 for name in sorted(models):
                     budget.check()
                     budget.models += 1
@@ -196,7 +200,11 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
                     # GDTF GLB is self-contained; MVR glTF may reference archive files.
                     allowed = [] if kind == "gdtf" else list(staged.values())
                     diagnostics.extend(validate_gltf(model_path, f"{label}!/{name}",
-                                                     allowed=allowed, mvr_geometry=kind == "mvr"))
+                                                     allowed=allowed, mvr_geometry=kind == "mvr",
+                                                     resource_paths=used_resources))
+                for name in sorted(raw_buffers):
+                    if staged[name].resolve() not in used_resources:
+                        add('RESOURCE_BUFFER_UNVERIFIED', 'No validated model resolved this buffer', name, 'coverage', 'warning')
                 for name, modes in sorted(nested.items()):
                     budget.check()
                     budget.packages += 1

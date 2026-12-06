@@ -58,6 +58,8 @@ def validate_catalog(root, publication=False):
     verified = {}
     for asset in index["assets"]:
         issue_start = len(diagnostics)
+        used_resources = set()
+        raw_buffers = {}
         key = (asset["id"], asset["version"])
         if key in assets:
             error("ASSET_DUPLICATE", key[0], f"Duplicate version {key[1]}")
@@ -90,6 +92,8 @@ def validate_catalog(root, publication=False):
                     error("FILE_SIZE", name, "Size mismatch", "integrity")
                 if sha != record["sha256"]:
                     error("FILE_HASH", name, "SHA-256 mismatch", "integrity")
+                if record["role"] == "dependency" and file.suffix.lower() == ".bin":
+                    raw_buffers[name] = file.resolve()
                 if file.suffix.lower() in (".gdtf", ".mvr"):
                     diagnostics.extend(validate_package(file, name))
                 elif file.suffix.lower() in (".glb", ".gltf"):
@@ -98,7 +102,7 @@ def validate_catalog(root, publication=False):
                         if dependency["role"] == "dependency":
                             allowed.append(local_file(root, dependency["path"]))
                     names = asset.get("animations") if record["role"] == "primary" else None
-                    diagnostics.extend(validate_gltf(file, name, allowed, names))
+                    diagnostics.extend(validate_gltf(file, name, allowed, names, resource_paths=used_resources))
                 elif file.suffix.lower() in IMAGE_SUFFIXES or record["role"] in ("preview", "symbol"):
                     diagnostics.extend(validate_image_file(file, name))
             except (OSError, ValueError) as exc:
@@ -109,6 +113,9 @@ def validate_catalog(root, publication=False):
         if any(t["result"] == "fail" for t in asset["review"]["application_tests"]):
             error("REVIEW_FAILURE", key[0], "Recorded application test failure", "publication")
         if publication:
+            for name, file in sorted(raw_buffers.items()):
+                if file not in used_resources:
+                    error("PUBLICATION_UNUSED_BUFFER", name, "Raw buffer was not resolved by a glTF validator", "publication")
             diagnostics.extend(publication_checks(asset, diagnostics[issue_start:]))
     for pack in index["packs"]:
         key = (pack["id"], pack["version"])

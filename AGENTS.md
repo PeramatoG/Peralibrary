@@ -12,4 +12,4 @@ Maintain a small, independent, standards-oriented reference library.
 - Do not claim conformance, rights clearance or compatibility without evidence. Keep malformed test cases separate from the public catalog.
 - Use small, focused PRs, English documentation and code comments, minimal open dependencies and tests for new rules.
 
-Read [quality](docs/quality.md), [licensing](docs/licensing.md), [preservation](docs/preservation.md) and [architecture](docs/architecture.md) before adding or changing assets. No publication until the full release gate is operational.
+Read [quality](docs/quality.md), [licensing](docs/licensing.md), [preservation](docs/preservation.md) and [architecture](docs/architecture.md) before adding or changing assets. Use the evidence-bound release gate; do not approve assets requiring unsupported checks.

@@ -6,7 +6,7 @@ The aim is to provide a small, reliable collection of reusable reference assets 
 
 ## Status
 
-Validation infrastructure is in development. The public catalog is empty until reviewed assets are ready.
+Initial validation and publication controls are available. The catalog remains empty until reviewed assets are ready.
 
 ## Resources
 
