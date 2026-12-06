@@ -19,6 +19,7 @@ Read-only and offline after installation. Exit 0: selected checks passed; 1: dia
 - Catalog JSON Schema, unique IDs/versions, references, file roles, paths, SHA-256, sizes, notices and unlisted resources.
 - GDTF/MVR ZIP integrity and safety, required XML entries, bounded XML parsing, DTD rejection and external resource denial.
 - Official pinned GDTF 1.2 and MVR 1.6 XSD validation; [provenance](../../schemas/PROVENANCE.md). Other versions are reported as unsupported coverage.
+- Selected GDTF semantic checks: [coverage](../../docs/gdtf-semantic-coverage.md).
 - Standalone GLB/glTF: [Khronos Validator 2.0.0-dev.3.10](https://github.com/KhronosGroup/glTF-Validator), local safe dependencies, catalog allowlist and declared animation names. No severity overrides.
 
 ## Safety limits
@@ -27,4 +28,4 @@ Library policies, not normative format rules: ZIP 10,000 entries, 256 MiB per fi
 
 ## Pending
 
-Semantic checks, embedded dependencies, MVR-specific glTF rules, SVG/image checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command rejects nonempty catalogs until required publication gates are implemented. Catalog metadata is not proof of legal clearance.
+Further GDTF semantic checks, MVR semantic checks, embedded dependencies, MVR-specific glTF rules, SVG/image checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command rejects nonempty catalogs until required publication gates are implemented. Catalog metadata is not proof of legal clearance.
