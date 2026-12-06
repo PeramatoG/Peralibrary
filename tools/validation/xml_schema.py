@@ -8,6 +8,7 @@ import zipfile
 from lxml import etree
 
 from .diagnostics import Diagnostic
+from .gdtf_semantics import validate_gdtf_semantics
 from .safety import inspect_archive
 
 SCHEMA_ROOT = Path(__file__).resolve().parents[2] / "schemas"
@@ -102,6 +103,8 @@ def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT):
         for issue in validator.error_log:
             error("XSD_VALIDATION", "schema",
                   f"Official XSD {REVISION}; line {issue.line}, {issue.path or '/'}: {issue.message}")
+    elif descriptor.kind == "gdtf":
+        diagnostics.extend(validate_gdtf_semantics(root, label))
     return diagnostics
 
 def validate_package(path, label=None, schema_root=SCHEMA_ROOT):
