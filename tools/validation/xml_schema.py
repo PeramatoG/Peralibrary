@@ -1,0 +1,127 @@
+"""Offline, read-only XSD checks against exact pinned official schemas."""
+from dataclasses import dataclass
+import hashlib
+from pathlib import Path
+import re
+import zipfile
+
+from lxml import etree
+
+from .diagnostics import Diagnostic
+from .safety import inspect_archive
+
+SCHEMA_ROOT = Path(__file__).resolve().parents[2] / "schemas"
+MAX_XML = 16 * 1024 * 1024
+REVISION = "e199c6ed635de23cb5ebf9654ee54a358775a065"
+
+@dataclass(frozen=True)
+class Schema:
+    kind: str
+    version: tuple
+    member: str
+    path: str
+    sha256: str
+
+SCHEMAS = {
+    ".gdtf": Schema("gdtf", (1, 2), "description.xml", "gdtf/gdtf.xsd",
+                   "13a044d297f19d0437965657fb21d02f7b2b02541aabeba5f11e5000074ac2f2"),
+    ".mvr": Schema("mvr", (1, 6), "GeneralSceneDescription.xml", "mvr/mvr.xsd",
+                  "85bc42015b706b2ab2bcc2ce69649e7245272b3606217263c90126cda21cb86c"),
+}
+
+class NoExternalResources(etree.Resolver):
+    def resolve(self, url, public_id, context):
+        raise OSError("External XML/schema resources are forbidden")
+
+def parse_xml(data):
+    parser = etree.XMLParser(resolve_entities=False, load_dtd=False,
+                             no_network=True, recover=False, huge_tree=False)
+    parser.resolvers.add(NoExternalResources())
+    root = etree.fromstring(data, parser=parser)
+    if root.getroottree().docinfo.doctype:
+        raise ValueError("DOCTYPE declarations are forbidden by library safety policy")
+    return root
+
+def load_schema(descriptor, schema_root=SCHEMA_ROOT):
+    data = (schema_root / descriptor.path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != descriptor.sha256:
+        raise ValueError(f"Official schema checksum mismatch: {descriptor.path}")
+    root = parse_xml(data)
+    ns = {"xs": "http://www.w3.org/2001/XMLSchema"}
+    if root.xpath("//xs:include | //xs:import | //xs:redefine", namespaces=ns):
+        raise ValueError("External schema dependencies are not supported")
+    return etree.XMLSchema(root)
+
+def document_version(root, descriptor):
+    # Parse integer components rather than treating versions as floats.
+    if descriptor.kind == "gdtf":
+        raw = root.get("DataVersion", "").strip()
+        match = re.fullmatch(r"([+]?[0-9]+)\.([0-9]+)", raw)
+        return tuple(map(int, match.groups())) if match else None
+    parts = [root.get(name, "").strip() for name in ("verMajor", "verMinor")]
+    return tuple(map(int, parts)) if all(re.fullmatch(r"[+]?[0-9]+", p) for p in parts) else None
+
+def verify_schemas(schema_root=SCHEMA_ROOT):
+    diagnostics = []
+    for descriptor in SCHEMAS.values():
+        try:
+            load_schema(descriptor, schema_root)
+        except (OSError, ValueError, etree.LxmlError) as exc:
+            diagnostics.append(Diagnostic("SCHEMA_LOAD", "tooling", descriptor.path, str(exc)))
+    return diagnostics
+
+def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT):
+    diagnostics = []
+    def error(code, category, message):
+        diagnostics.append(Diagnostic(code, category, label, message))
+    if len(data) > MAX_XML:
+        error("XML_LIMIT", "integrity", "XML exceeds library safety limit")
+        return diagnostics
+    try:
+        root = parse_xml(data)
+    except ValueError as exc:
+        error("XML_UNSAFE", "integrity", str(exc))
+        return diagnostics
+    except (etree.XMLSyntaxError, OSError) as exc:
+        error("XML_PARSE", "structure", str(exc))
+        return diagnostics
+    try:
+        validator = load_schema(descriptor, schema_root)
+    except (OSError, ValueError, etree.LxmlError) as exc:
+        error("SCHEMA_LOAD", "tooling", str(exc))
+        return diagnostics
+    try:
+        version = document_version(root, descriptor)
+    except ValueError:
+        version = None
+    if version != descriptor.version:
+        target = ".".join(map(str, descriptor.version))
+        error("VERSION_UNSUPPORTED", "coverage", f"Only {descriptor.kind.upper()} {target} is targeted; not a claim that other versions are invalid")
+        return diagnostics
+    if not validator.validate(root):
+        for issue in validator.error_log:
+            error("XSD_VALIDATION", "schema",
+                  f"Official XSD {REVISION}; line {issue.line}, {issue.path or '/'}: {issue.message}")
+    return diagnostics
+
+def validate_package(path, label=None, schema_root=SCHEMA_ROOT):
+    label = label or str(path)
+    descriptor = SCHEMAS.get(path.suffix.lower())
+    if descriptor is None:
+        return [Diagnostic("UNSUPPORTED_FORMAT", "coverage", label,
+                           "Format validator not implemented")]
+    diagnostics = inspect_archive(path, descriptor.member, label)
+    if diagnostics:
+        return diagnostics
+    internal = f"{label}!/{descriptor.member}"
+    try:
+        with zipfile.ZipFile(path) as archive:
+            item = archive.getinfo(descriptor.member)
+            if item.file_size > MAX_XML:
+                return [Diagnostic("XML_LIMIT", "integrity", internal,
+                                   "XML exceeds library safety limit")]
+            with archive.open(item) as stream:
+                data = stream.read(MAX_XML + 1)
+    except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
+        return [Diagnostic("XML_READ", "integrity", internal, str(exc))]
+    return validate_document(data, descriptor, internal, schema_root)
