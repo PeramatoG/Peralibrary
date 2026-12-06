@@ -1,3 +1,3 @@
 # Tests
 
-Future catalog, archive safety, structural, semantic and interoperability regression tests. Use synthetic or rights-cleared inputs; separate deliberately invalid fixtures from the public catalog. Record expected outcomes and exact validator/application versions.
+Run `python -m unittest discover -s tests -v` from the repository root after installing the validation requirements. Current tests generate synthetic temporary payloads to exercise catalog and archive integrity; these are not standards-compliant reference assets. Future tests must cover XSD, glTF and semantic validation, safe XML parsing, interoperability and malformed regression inputs. Keep invalid fixtures out of public asset directories.
