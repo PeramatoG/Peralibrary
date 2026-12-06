@@ -43,6 +43,7 @@ async function main() {
                     throw new Error("Unsafe or non-portable resource path");
                 let target = root;
                 for (const part of parts) {
+                    if (!fs.readdirSync(target).includes(part)) throw new Error("Resource spelling does not match an exact local entry");
                     target = path.join(target, part);
                     if (fs.lstatSync(target).isSymbolicLink()) throw new Error("Symlink resource");
                 }

@@ -8,7 +8,7 @@ from .diagnostics import Diagnostic
 RUNNER = Path(__file__).with_name("gltf_runner.cjs")
 VERSION = "2.0.0-dev.3.10"
 
-def validate_gltf(path, label=None, allowed=None, declared_animations=None, mvr_geometry=False):
+def validate_gltf(path, label=None, allowed=None, declared_animations=None, mvr_geometry=False, resource_paths=None):
     label = label or str(path)
     diagnostics = []
     def add(code, category, message, severity="error"):
@@ -36,7 +36,10 @@ def validate_gltf(path, label=None, allowed=None, declared_animations=None, mvr_
         for issue in issues["messages"]:
             severity = {0: "error", 1: "warning", 2: "info", 3: "info"}.get(issue["severity"], "error")
             location = issue.get("pointer") or f"offset {issue['offset']}" if "offset" in issue else issue.get("pointer", "/")
-            add("GLTF_" + issue["code"], "gltf-validator",
+            category = "coverage" if issue["code"] == "UNSUPPORTED_EXTENSION" else "gltf-validator"
+            if category == "coverage" and severity == "info":
+                severity = "warning"
+            add("GLTF_" + issue["code"], category,
                 f"{location}: {issue['message']}", severity)
         if issues.get("truncated"):
             add("GLTF_REPORT_TRUNCATED", "coverage", "Issue limit reached; review incomplete")
@@ -47,6 +50,9 @@ def validate_gltf(path, label=None, allowed=None, declared_animations=None, mvr_
         if mvr_geometry and payload.get("requiredExtensions"):
             add("MVR_GLTF_REQUIRED_EXTENSIONS", "semantic",
                 "MVR 1.6 Table 46 requires extensionsRequired to be empty")
+        if resource_paths is not None:
+            resource_paths.update((path.resolve().parent / name).resolve()
+                                  for name in payload["resources"])
         names = payload["animations"]
         if declared_animations is not None and names is not None:
             if sorted(declared_animations) != sorted(name for name in names if name is not None):

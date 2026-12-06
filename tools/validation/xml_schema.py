@@ -4,13 +4,14 @@ import hashlib
 from pathlib import Path
 import re
 import zipfile
+import zlib
 
 from lxml import etree
 
 from .diagnostics import Diagnostic
 from .gdtf_semantics import validate_gdtf_semantics
 from .mvr_semantics import validate_mvr_semantics
-from .safety import inspect_archive
+from .safety import inspect_archive, MAX_ARCHIVE, MAX_ENTRIES
 
 SCHEMA_ROOT = Path(__file__).resolve().parents[2] / "schemas"
 MAX_XML = 16 * 1024 * 1024
@@ -122,8 +123,13 @@ def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None, foo
     # This includes nested packages with no model files to stage.
     try:
         budget.check()
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_ARCHIVE:
+            return inspect_archive(path, descriptor.member, label)
         with zipfile.ZipFile(path) as archive:
-            size = sum(item.file_size for item in archive.infolist())
+            entries = archive.infolist()
+            if len(entries) > MAX_ENTRIES:
+                return [Diagnostic("ZIP_LIMIT", "integrity", label, "Too many entries")]
+            size = sum(item.file_size for item in entries)
         if size > budget.remaining:
             raise ValueError("Cumulative archive decompression budget exceeded")
         budget.remaining -= size
@@ -144,7 +150,7 @@ def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None, foo
                                    "XML exceeds library safety limit")]
             with archive.open(item) as stream:
                 data = stream.read(MAX_XML + 1)
-    except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile, zlib.error) as exc:
         return [Diagnostic("XML_READ", "integrity", internal, str(exc))]
     diagnostics = validate_document(data, descriptor, internal, schema_root, footprint_reports)
     if not any(d.severity == "error" for d in diagnostics):

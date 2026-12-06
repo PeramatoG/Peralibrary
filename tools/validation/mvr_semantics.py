@@ -96,6 +96,7 @@ def validate_mvr_semantics(root, label):
             return None
         return target
 
+    multipatch = {}
     for obj in objects:
         # Optional means absent, not a nil UUID when the element is present.
         for child_name, target_type, section in (
@@ -118,8 +119,19 @@ def validate_mvr_semantics(root, label):
                    "FixtureTypeId is not part of MVR 1.6", "Parametric object definitions")
         if obj.find("GDTFSpec") is not None and obj.find("GDTFMode") is None:
             report("MVR_GDTF_MODE_REQUIRED", obj, "GDTFMode is mandatory when GDTFSpec is defined", "Parametric object definitions")
+        parent = obj.get("multipatch")
+        if parent:
+            target = resolve(obj, parent, OBJECT_TYPES - {"GroupObject", "FocusPoint"},
+                             "multipatch", "Parametric object definitions and Annex A")
+            if target is not None:
+                multipatch[obj] = target
+            for field in ("FixtureID", "FixtureIDNumeric", "CustomId"):
+                child = obj.find(field)
+                if child is not None and (child.text or "").strip():
+                    report("MVR_MULTIPATCH_ID", child,
+                           f"{field} is inherited from the multipatch parent",
+                           "Parametric object definitions and Annex A")
         # ChildList is optional in the published 1.6 tables, including Fixture.
-        # Multipatch-specific identity/cardinality conflicts are left for review.
         seen_breaks = set()
         for address in obj.findall("Addresses/Address"):
             try:
@@ -132,6 +144,20 @@ def validate_mvr_semantics(root, label):
                 report("MVR_ADDRESS_BREAK_DUPLICATE", address,
                        f"Repeated DMX break {br} on the same object", "Table 50")
             seen_breaks.add(br)
+
+    # Linear walk with a shared settled set; no recursion on untrusted graphs.
+    settled = set()
+    for obj in multipatch:
+        chain = set()
+        current = obj
+        while current in multipatch and current not in settled:
+            if current in chain:
+                report("MVR_MULTIPATCH_CYCLE", current,
+                       "Multipatch parent graph contains a cycle", "Annex A", "integrity")
+                break
+            chain.add(current)
+            current = multipatch[current]
+        settled.update(chain)
 
     for symbol in symbols:
         resolve(symbol, symbol.get("symdef"), {"Symdef"}, "symdef", "Table 42")

@@ -4,7 +4,9 @@ Requires Python 3.12 and Node.js 22. From the repository root:
 
 ```sh
 python -m pip install -r tools/validation/requirements.txt
-npm install --prefix tools/validation --ignore-scripts --no-package-lock --no-audit --no-fund
+cd tools/validation
+npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+cd ../..
 python -m tools.validation catalog
 python -m tools.validation --json repository
 python -m tools.validation asset path/to/file.gdtf
@@ -33,4 +35,4 @@ Library policies, not normative format rules: ZIP 10,000 entries, 256 MiB per fi
 
 ## Pending
 
-Further GDTF and MVR semantic checks, remaining embedded resource semantics, remaining image/SVG coverage and 3DS checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command rejects nonempty catalogs until required publication gates are implemented. Catalog metadata is not proof of legal clearance.
+Further GDTF and MVR semantic checks, remaining embedded resource semantics, remaining image/SVG coverage and 3DS checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command enforces the [publication policy](../../docs/quality.md): no errors or incomplete coverage warnings, explicit review bound to the asset manifest, successful recorded application testing and exact warning acknowledgements. Approval records are assertions for maintainer review, not independent evidence. The first public resources still require an actual review. Catalog metadata is not proof of legal clearance.

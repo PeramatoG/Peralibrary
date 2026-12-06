@@ -4,9 +4,11 @@ from pathlib import Path, PurePosixPath
 import tempfile
 import time
 import zipfile
+import zlib
 
 from .diagnostics import Diagnostic
 from .gltf import validate_gltf
+from .legacy3ds import validate_3ds
 from .images import IMAGE_SUFFIXES, validate_image, MAX_IMAGE_BYTES, MAX_SVG_BYTES
 from .safety import safe_parts, MAX_TOTAL
 
@@ -160,6 +162,12 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
 
             for name in sorted(names):
                 suffix = PurePosixPath(name).suffix.lower()
+                recognized = (name == ("description.xml" if kind == "gdtf" else "GeneralSceneDescription.xml")
+                              or name in models or name in nested or suffix in IMAGE_SUFFIXES
+                              or (kind == "mvr" and (suffix == ".bin" or name == "Universal.gdtt")))
+                if not recognized:
+                    add("RESOURCE_FORMAT_UNVERIFIED", f"Embedded resource type or location not covered: {name!r}",
+                        name, "coverage", "warning")
                 if suffix not in IMAGE_SUFFIXES:
                     continue
                 budget.check()
@@ -172,10 +180,14 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
                 dimensions = 1024 if name in gdtf_limited_images else None
                 diagnostics.extend(validate_image(data, suffix, f"{label}!/{name}", dimensions))
 
+            raw_buffers = {name for name in names if PurePosixPath(name).suffix.lower() == '.bin'} if kind == 'mvr' else set()
             if not models and not nested:
+                for name in sorted(raw_buffers):
+                    add('RESOURCE_BUFFER_UNVERIFIED', 'No model references this buffer', name, 'coverage', 'warning')
                 return diagnostics
             with tempfile.TemporaryDirectory(prefix="peralibrary-") as temp:
                 staged = stage(archive, Path(temp), budget)
+                used_resources = set()
                 for name in sorted(models):
                     budget.check()
                     budget.models += 1
@@ -183,13 +195,16 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
                         raise ValueError("Embedded model count budget exceeded")
                     model_path = staged[name]
                     if model_path.suffix.lower() == ".3ds":
-                        add("MODEL_3DS_UNVERIFIED", "3DS content validation is not implemented",
-                            name, "coverage", "warning")
+                        diagnostics.extend(validate_3ds(model_path, f"{label}!/{name}"))
                         continue
                     # GDTF GLB is self-contained; MVR glTF may reference archive files.
                     allowed = [] if kind == "gdtf" else list(staged.values())
                     diagnostics.extend(validate_gltf(model_path, f"{label}!/{name}",
-                                                     allowed=allowed, mvr_geometry=kind == "mvr"))
+                                                     allowed=allowed, mvr_geometry=kind == "mvr",
+                                                     resource_paths=used_resources))
+                for name in sorted(raw_buffers):
+                    if staged[name].resolve() not in used_resources:
+                        add('RESOURCE_BUFFER_UNVERIFIED', 'No validated model resolved this buffer', name, 'coverage', 'warning')
                 for name, modes in sorted(nested.items()):
                     budget.check()
                     budget.packages += 1
@@ -210,6 +225,6 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
                     for mode in sorted({m for m in modes if m is not None}):
                         if mode not in available:
                             add("MVR_GDTF_MODE_MISSING", f"Mode {mode!r} does not exist in embedded GDTF", name, "semantic")
-    except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile, zlib.error) as exc:
         add("RESOURCE_VALIDATION_LIMIT_OR_READ", str(exc))
     return diagnostics
