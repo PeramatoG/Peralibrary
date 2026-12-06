@@ -24,6 +24,7 @@ Read-only and offline after installation. Exit 0: selected checks passed; 1: dia
 - Standalone GLB/glTF: [Khronos Validator 2.0.0-dev.3.10](https://github.com/KhronosGroup/glTF-Validator), local safe dependencies, catalog allowlist and declared animation names. No severity overrides.
 
 - Embedded resource checks: [coverage](../../docs/embedded-coverage.md).
+- Raster images and static SVG: [coverage](../../docs/image-coverage.md).
 
 ## Safety limits
 
@@ -31,4 +32,4 @@ Library policies, not normative format rules: ZIP 10,000 entries, 256 MiB per fi
 
 ## Pending
 
-Further GDTF and MVR semantic checks, remaining embedded resource semantics, SVG/image and 3DS checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command rejects nonempty catalogs until required publication gates are implemented. Catalog metadata is not proof of legal clearance.
+Further GDTF and MVR semantic checks, remaining embedded resource semantics, remaining image/SVG coverage and 3DS checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command rejects nonempty catalogs until required publication gates are implemented. Catalog metadata is not proof of legal clearance.

@@ -4,3 +4,6 @@ jsonschema-specifications==2024.10.1
 referencing==0.35.1
 rpds-py==0.21.0
 lxml==6.0.2
+Pillow==13.0.0
+tinycss2==1.5.1
+webencodings==0.6.1

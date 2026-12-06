@@ -5,6 +5,7 @@ from pathlib import Path
 from .catalog import validate_catalog
 from .xml_schema import validate_package
 from .gltf import validate_gltf
+from .images import IMAGE_SUFFIXES, validate_image_file
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -13,16 +14,21 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("catalog", help="Check metadata, integrity and available format validators")
     sub.add_parser("repository", help="Check repository and block publication pending full validation")
-    asset = sub.add_parser("asset", help="Check GDTF/MVR XSD or standalone glTF/GLB")
+    asset = sub.add_parser("asset", help="Check supported package, model or image")
     asset.add_argument("path", type=Path)
     args = parser.parse_args()
     if args.command == "asset":
-        diagnostics = (validate_gltf(args.path) if args.path.suffix.lower() in ('.glb', '.gltf')
-                       else validate_package(args.path))
+        suffix = args.path.suffix.lower()
+        if suffix in (".glb", ".gltf"):
+            diagnostics = validate_gltf(args.path)
+        elif suffix in IMAGE_SUFFIXES:
+            diagnostics = validate_image_file(args.path)
+        else:
+            diagnostics = validate_package(args.path)
     else:
         diagnostics = validate_catalog(args.root, publication=args.command == "repository")
     passed = not any(d.severity == "error" for d in diagnostics)
-    report = {"scope": args.command, "coverage": "integrity-xsd-and-standalone-gltf",
+    report = {"scope": args.command, "coverage": "selected-format-and-integrity-checks",
               "standards_conformance_verified": False, "passed": passed,
               "diagnostics": [d.as_dict() for d in diagnostics]}
     if args.json:

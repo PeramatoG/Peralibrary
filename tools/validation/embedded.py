@@ -7,6 +7,7 @@ import zipfile
 
 from .diagnostics import Diagnostic
 from .gltf import validate_gltf
+from .images import IMAGE_SUFFIXES, validate_image, MAX_IMAGE_BYTES, MAX_SVG_BYTES
 from .safety import safe_parts, MAX_TOTAL
 
 MODEL_DIRS = (
@@ -20,6 +21,7 @@ class Budget:
     remaining: int = MAX_TOTAL
     models: int = 0
     packages: int = 0
+    images: int = 0
     deadline: float = field(default_factory=lambda: time.monotonic() + 180)
 
     def check(self):
@@ -77,6 +79,7 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
 
             models = set()
             nested = {}
+            gdtf_limited_images = set()
             if kind == "gdtf":
                 fixture = root.find("FixtureType")
                 def resource_stem(raw, description):
@@ -91,10 +94,13 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
                 if thumb and resource_stem(thumb, "Thumbnail"):
                     if not any(f"{thumb}.{ext}" in names for ext in ("png", "svg")):
                         add("RESOURCE_MISSING", f"Thumbnail {thumb!r} has no PNG or SVG")
+                    if f"{thumb}.png" in names:
+                        gdtf_limited_images.add(f"{thumb}.png")
                 for slot in fixture.findall("Wheels/Wheel/Slot"):
                     media = slot.get("MediaFileName")
                     if media and resource_stem(media, "Wheel media"):
-                        require(f"wheels/{media}.png", "Wheel media")
+                        if require(f"wheels/{media}.png", "Wheel media"):
+                            gdtf_limited_images.add(f"wheels/{media}.png")
                 for model in fixture.findall("Models/Model"):
                     raw = model.get("File")
                     if not raw or not resource_stem(raw, "Model"):
@@ -151,6 +157,20 @@ def validate_embedded(path, root, kind, label, schema_root, budget=None):
                         nested.setdefault(name, [])
                     if len(p.parts) == 1 and p.suffix.lower() in (".glb", ".gltf", ".3ds"):
                         models.add(name)
+
+            for name in sorted(names):
+                suffix = PurePosixPath(name).suffix.lower()
+                if suffix not in IMAGE_SUFFIXES:
+                    continue
+                budget.check()
+                budget.images += 1
+                if budget.images > 256:
+                    raise ValueError("Embedded image count budget exceeded")
+                limit = MAX_SVG_BYTES if suffix == ".svg" else MAX_IMAGE_BYTES
+                with archive.open(name) as stream:
+                    data = stream.read(limit + 1)
+                dimensions = 1024 if name in gdtf_limited_images else None
+                diagnostics.extend(validate_image(data, suffix, f"{label}!/{name}", dimensions))
 
             if not models and not nested:
                 return diagnostics

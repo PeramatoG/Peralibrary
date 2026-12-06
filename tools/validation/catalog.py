@@ -9,6 +9,7 @@ from .diagnostics import Diagnostic
 from .safety import local_file
 from .xml_schema import validate_package, verify_schemas
 from .gltf import validate_gltf
+from .images import IMAGE_SUFFIXES, validate_image_file
 
 ROOTS = ("assets", "examples/mvr")
 
@@ -96,6 +97,8 @@ def validate_catalog(root, publication=False):
                             allowed.append(local_file(root, dependency["path"]))
                     names = asset.get("animations") if record["role"] == "primary" else None
                     diagnostics.extend(validate_gltf(file, name, allowed, names))
+                elif file.suffix.lower() in IMAGE_SUFFIXES or record["role"] in ("preview", "symbol"):
+                    diagnostics.extend(validate_image_file(file, name))
             except (OSError, ValueError) as exc:
                 error("FILE_READ", name, str(exc), "integrity")
         for notice in asset["rights"]["notices"]:
