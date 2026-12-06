@@ -6,7 +6,8 @@ import unicodedata
 
 from jsonschema import Draft202012Validator, FormatChecker
 from .diagnostics import Diagnostic
-from .safety import local_file, inspect_archive
+from .safety import local_file
+from .xml_schema import validate_package, verify_schemas
 
 ROOTS = ("assets", "examples/mvr")
 
@@ -31,7 +32,7 @@ def digest(path):
     return result.hexdigest()
 
 def validate_catalog(root, publication=False):
-    diagnostics = []
+    diagnostics = verify_schemas() if publication else []
     def error(code, path, message, category="catalog"):
         diagnostics.append(Diagnostic(code, category, path, message))
     try:
@@ -85,10 +86,8 @@ def validate_catalog(root, publication=False):
                     error("FILE_SIZE", name, "Size mismatch", "integrity")
                 if sha != record["sha256"]:
                     error("FILE_HASH", name, "SHA-256 mismatch", "integrity")
-                required = {".gdtf": "description.xml",
-                            ".mvr": "GeneralSceneDescription.xml"}.get(file.suffix.lower())
-                if required:
-                    diagnostics.extend(inspect_archive(file, required, name))
+                if file.suffix.lower() in (".gdtf", ".mvr"):
+                    diagnostics.extend(validate_package(file, name))
             except (OSError, ValueError) as exc:
                 error("FILE_READ", name, str(exc), "integrity")
         for notice in asset["rights"]["notices"]:

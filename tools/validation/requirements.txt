@@ -3,3 +3,4 @@ attrs==24.2.0
 jsonschema-specifications==2024.10.1
 referencing==0.35.1
 rpds-py==0.21.0
+lxml==6.0.2
