@@ -252,6 +252,63 @@
                 }
               },
               "minItems": 0
+            },
+            "approval": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "policy_version",
+                "reviewer",
+                "asset_sha256",
+                "rights_confirmed",
+                "technical_reviewed",
+                "visual_reviewed",
+                "acknowledged_warnings"
+              ],
+              "properties": {
+                "policy_version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "reviewer": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "asset_sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "rights_confirmed": {
+                  "type": "boolean"
+                },
+                "technical_reviewed": {
+                  "type": "boolean"
+                },
+                "visual_reviewed": {
+                  "type": "boolean"
+                },
+                "acknowledged_warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "sha256",
+                      "reason"
+                    ],
+                    "properties": {
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         },

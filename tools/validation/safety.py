@@ -3,6 +3,7 @@ from pathlib import Path
 import stat
 import unicodedata
 import zipfile
+import zlib
 
 from .diagnostics import Diagnostic
 
@@ -43,6 +44,9 @@ def inspect_archive(path, required, label=None):
     def error(code, message):
         errors.append(Diagnostic(code, "integrity", label, message))
     try:
+        if path.is_symlink() or not path.is_file():
+            error("ZIP_READ", "Expected a regular file, not a symlink")
+            return errors
         if path.stat().st_size > MAX_ARCHIVE:
             error("ZIP_LIMIT", "Archive exceeds size limit")
             return errors
@@ -52,6 +56,7 @@ def inspect_archive(path, required, label=None):
                 error("ZIP_LIMIT", "Too many entries")
                 return errors
             seen = {}
+            prefixes = {}
             total = 0
             regular = set()
             for item in entries:
@@ -62,6 +67,12 @@ def inspect_archive(path, required, label=None):
                 except ValueError as exc:
                     error("ZIP_PATH", f"{name!r}: {exc}")
                     continue
+                for i in range(1, len(parts)+1):
+                    prefix = "/".join(parts[:i])
+                    folded = unicodedata.normalize("NFC", prefix).casefold()
+                    if folded in prefixes and prefixes[folded] != prefix:
+                        error("ZIP_PREFIX_COLLISION", f"Ambiguous directory or file spelling: {prefix!r}")
+                    prefixes[folded] = prefix
                 key = unicodedata.normalize("NFC", "/".join(parts)).casefold()
                 if key in seen:
                     error("ZIP_DUPLICATE", f"Ambiguous entry: {name!r}")
@@ -102,6 +113,6 @@ def inspect_archive(path, required, label=None):
                             return errors
                 if actual != item.file_size:
                     error("ZIP_SIZE", f"Unexpected size: {item.filename!r}")
-    except (OSError, ValueError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error) as exc:
         error("ZIP_READ", str(exc))
     return errors

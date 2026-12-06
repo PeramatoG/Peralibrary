@@ -14,4 +14,4 @@ Submit small, focused contributions. Do not upload unreviewed asset collections.
 
 For proposed repairs describe the changes and retain attribution. Synthetic test cases must be original or rights-cleared. Deliberately invalid cases belong in tests, not the public catalog.
 
-See [quality](docs/quality.md) and [licensing](docs/licensing.md). Maintainer approval is required for publication.
+See [quality](docs/quality.md) and [licensing](docs/licensing.md). Maintainer approval is required for publication. Record approval against exact asset metadata and hashes and justify each current warning; never approve an unresolved coverage warning. See the [publication gate](docs/quality.md#automated-gate).

@@ -10,6 +10,7 @@ from .safety import local_file
 from .xml_schema import validate_package, verify_schemas
 from .gltf import validate_gltf
 from .images import IMAGE_SUFFIXES, validate_image_file
+from .publication import publication_checks
 
 ROOTS = ("assets", "examples/mvr")
 
@@ -56,6 +57,7 @@ def validate_catalog(root, publication=False):
     portable_paths = {}
     verified = {}
     for asset in index["assets"]:
+        issue_start = len(diagnostics)
         key = (asset["id"], asset["version"])
         if key in assets:
             error("ASSET_DUPLICATE", key[0], f"Duplicate version {key[1]}")
@@ -107,9 +109,7 @@ def validate_catalog(root, publication=False):
         if any(t["result"] == "fail" for t in asset["review"]["application_tests"]):
             error("REVIEW_FAILURE", key[0], "Recorded application test failure", "publication")
         if publication:
-            error("PUBLICATION_NOT_READY", key[0],
-                  "Full format validators and manual publication gates are not implemented",
-                  "publication")
+            diagnostics.extend(publication_checks(asset, diagnostics[issue_start:]))
     for pack in index["packs"]:
         key = (pack["id"], pack["version"])
         if key in packs:

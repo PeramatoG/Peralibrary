@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--json", action="store_true", help="Print JSON report")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("catalog", help="Check metadata, integrity and available format validators")
-    sub.add_parser("repository", help="Check repository and block publication pending full validation")
+    sub.add_parser("repository", help="Check repository and evidence-bound publication policy")
     asset = sub.add_parser("asset", help="Check supported package, model or image")
     asset.add_argument("path", type=Path)
     footprint = sub.add_parser("footprint", help="Report effective addresses by mode and break for GDTF")
