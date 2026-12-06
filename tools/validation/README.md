@@ -23,10 +23,12 @@ Read-only and offline after installation. Exit 0: selected checks passed; 1: dia
 - Selected MVR semantic checks: [coverage](../../docs/mvr-semantic-coverage.md).
 - Standalone GLB/glTF: [Khronos Validator 2.0.0-dev.3.10](https://github.com/KhronosGroup/glTF-Validator), local safe dependencies, catalog allowlist and declared animation names. No severity overrides.
 
+- Embedded resource checks: [coverage](../../docs/embedded-coverage.md).
+
 ## Safety limits
 
 Library policies, not normative format rules: ZIP 10,000 entries, 256 MiB per file, 512 MiB archive/uncompressed total, stored or deflate compression; XML 16 MiB. glTF: 256 MiB per file, 512 MiB total reads, 60-second subprocess, 768 MiB Node heap and 1000 reported issues. No remote URI loading, traversal or symlinks.
 
 ## Pending
 
-Further GDTF and MVR semantic checks, embedded dependencies, MVR-specific glTF rules, SVG/image checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command rejects nonempty catalogs until required publication gates are implemented. Catalog metadata is not proof of legal clearance.
+Further GDTF and MVR semantic checks, remaining embedded resource semantics, SVG/image and 3DS checks, further safety tests, manual review gates and dependency/action integrity pinning. The repository command rejects nonempty catalogs until required publication gates are implemented. Catalog metadata is not proof of legal clearance.

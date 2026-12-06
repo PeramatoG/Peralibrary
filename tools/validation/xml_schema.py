@@ -110,7 +110,7 @@ def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT):
         diagnostics.extend(validate_mvr_semantics(root, label))
     return diagnostics
 
-def validate_package(path, label=None, schema_root=SCHEMA_ROOT):
+def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None):
     label = label or str(path)
     descriptor = SCHEMAS.get(path.suffix.lower())
     if descriptor is None:
@@ -130,4 +130,8 @@ def validate_package(path, label=None, schema_root=SCHEMA_ROOT):
                 data = stream.read(MAX_XML + 1)
     except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
         return [Diagnostic("XML_READ", "integrity", internal, str(exc))]
-    return validate_document(data, descriptor, internal, schema_root)
+    diagnostics = validate_document(data, descriptor, internal, schema_root)
+    if not any(d.severity == "error" for d in diagnostics):
+        from .embedded import validate_embedded
+        diagnostics.extend(validate_embedded(path, parse_xml(data), descriptor.kind, label, schema_root, budget))
+    return diagnostics

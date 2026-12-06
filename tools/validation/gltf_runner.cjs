@@ -57,6 +57,7 @@ async function main() {
         }
     });
     let animations = null;
+    let requiredExtensions = null;
     // Inspect names only after format validation; never rewrite or strip clips.
     if (report.issues.numErrors === 0) {
         try {
@@ -65,11 +66,12 @@ async function main() {
                 : asset;
             const doc = JSON.parse(json.toString("utf8").replace(/^\uFEFF/, ""));
             animations = (doc.animations || []).map(a => a.name ?? null);
+            requiredExtensions = doc.extensionsRequired || [];
         } catch (error) {
             failures.push({uri: path.basename(filename), message: "Animation metadata unavailable: " + error.message});
         }
     }
-    process.stdout.write(JSON.stringify({version, report, failures, animations, resources: [...resources].sort()}));
+    process.stdout.write(JSON.stringify({version, report, failures, animations, requiredExtensions, resources: [...resources].sort()}));
 }
 main().catch(error => {
     process.stderr.write(String(error.message || error) + "\n");
