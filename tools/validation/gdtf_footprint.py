@@ -93,8 +93,11 @@ def calculate_footprint(fixture, mode, label, work=None):
                 definitions[target] = Counter(n.get("Name") for n in nodes)
             instances.append((ref, definitions[target]))
         reachable = set(direct_names) | reference_names
+        ambiguous = {name for name, count in direct_names.items() if count > 1}
         for names in definitions.values():
+            work.spend(len(names))
             reachable.update(names)
+            ambiguous.update(name for name, count in names.items() if count > 1)
 
         channels = defaultdict(list)
         for channel in mode.findall("DMXChannels/DMXChannel"):
@@ -121,7 +124,7 @@ def calculate_footprint(fixture, mode, label, work=None):
             if name in reference_names:
                 unresolved(f"Physical channel targets reference node {name!r} directly")
                 continue
-            if direct_names[name] > 1 or any(names[name] > 1 for names in definitions.values()):
+            if name in ambiguous:
                 unresolved(f"Channel geometry name {name!r} is ambiguous within a definition")
                 continue
             channels[name].append((br, offsets))
@@ -147,8 +150,8 @@ def calculate_footprint(fixture, mode, label, work=None):
                 occupy(br, offsets, 0)
         for ref, names in instances:
             work.spend(len(names))
+            work.spend(sum(len(channels.get(name, ())) for name in names))
             physical = [channel for name in names for channel in channels.get(name, ())]
-            work.spend(len(physical))
             if not physical:
                 continue
             source_breaks = sorted({br for br, _ in physical if br != "Overwrite"})
