@@ -72,7 +72,7 @@ def verify_schemas(schema_root=SCHEMA_ROOT):
             diagnostics.append(Diagnostic("SCHEMA_LOAD", "tooling", descriptor.path, str(exc)))
     return diagnostics
 
-def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT):
+def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT, footprint_reports=None):
     diagnostics = []
     def error(code, category, message):
         diagnostics.append(Diagnostic(code, category, label, message))
@@ -105,12 +105,12 @@ def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT):
             error("XSD_VALIDATION", "schema",
                   f"Official XSD {REVISION}; line {issue.line}, {issue.path or '/'}: {issue.message}")
     elif descriptor.kind == "gdtf":
-        diagnostics.extend(validate_gdtf_semantics(root, label))
+        diagnostics.extend(validate_gdtf_semantics(root, label, footprint_reports))
     elif descriptor.kind == "mvr":
         diagnostics.extend(validate_mvr_semantics(root, label))
     return diagnostics
 
-def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None):
+def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None, footprint_reports=None):
     label = label or str(path)
     descriptor = SCHEMAS.get(path.suffix.lower())
     if descriptor is None:
@@ -146,7 +146,7 @@ def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None):
                 data = stream.read(MAX_XML + 1)
     except (OSError, ValueError, EOFError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
         return [Diagnostic("XML_READ", "integrity", internal, str(exc))]
-    diagnostics = validate_document(data, descriptor, internal, schema_root)
+    diagnostics = validate_document(data, descriptor, internal, schema_root, footprint_reports)
     if not any(d.severity == "error" for d in diagnostics):
         diagnostics.extend(validate_embedded(path, parse_xml(data), descriptor.kind, label, schema_root, budget))
     return diagnostics

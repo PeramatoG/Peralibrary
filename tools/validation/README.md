@@ -8,6 +8,7 @@ npm install --prefix tools/validation --ignore-scripts --no-package-lock --no-au
 python -m tools.validation catalog
 python -m tools.validation --json repository
 python -m tools.validation asset path/to/file.gdtf
+python -m tools.validation --json footprint path/to/file.gdtf
 python -m tools.validation --json asset path/to/model.glb
 python -m unittest discover -s tests -v
 ```
@@ -19,7 +20,7 @@ Read-only and offline after installation. Exit 0: selected checks passed; 1: dia
 - Catalog JSON Schema, unique IDs/versions, references, file roles, paths, SHA-256, sizes, notices and unlisted resources.
 - GDTF/MVR ZIP integrity and safety, required XML entries, bounded XML parsing, DTD rejection and external resource denial.
 - Official pinned GDTF 1.2 and MVR 1.6 XSD validation; [provenance](../../schemas/PROVENANCE.md). Other versions are reported as unsupported coverage.
-- Selected GDTF semantic, local DMX and single-level footprint checks: [coverage](../../docs/gdtf-semantic-coverage.md).
+- Selected GDTF semantic, local DMX and nested footprint checks: [coverage](../../docs/gdtf-semantic-coverage.md).
 - Selected MVR semantic checks: [coverage](../../docs/mvr-semantic-coverage.md).
 - Standalone GLB/glTF: [Khronos Validator 2.0.0-dev.3.10](https://github.com/KhronosGroup/glTF-Validator), local safe dependencies, catalog allowlist and declared animation names. No severity overrides.
 
