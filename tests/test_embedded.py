@@ -6,6 +6,7 @@ import unittest
 import zipfile
 
 from gltf_fixtures import model, glb
+from PIL import Image
 from tools.validation.embedded import Budget
 from tools.validation.xml_schema import validate_package
 
@@ -81,7 +82,9 @@ class EmbeddedTests(unittest.TestCase):
     def test_gdtf_resources(self):
         xml = gdtf(attrs='Thumbnail="preview"',wheels='<Wheels><Wheel Name="Gobos"><Slot Name="Gobo" MediaFileName="gobo"/></Wheel></Wheels>',models='<Models><Model Name="Mesh" File="mesh"/></Models>')
         self.assertIn("RESOURCE_MISSING",self.errors(".gdtf",xml))
-        extras = {"preview.png":b"image placeholder","wheels/gobo.png":b"image placeholder","models/gltf_low/mesh.glb":glb(*model())}
+        buf = io.BytesIO()
+        Image.new("RGB", (8,8), "white").save(buf, format="PNG")
+        extras = {"preview.png":buf.getvalue(),"wheels/gobo.png":buf.getvalue(),"models/gltf_low/mesh.glb":glb(*model())}
         self.assertEqual(self.errors(".gdtf",xml,extras),set())
         extras["models/gltf_low/mesh.glb"] = b"bad"
         self.assertTrue(self.errors(".gdtf",xml,extras))
