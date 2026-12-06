@@ -2,6 +2,7 @@
 from collections import Counter, deque
 
 from .diagnostics import Diagnostic
+from .gdtf_dmx import validate_dmx
 
 SPEC = "GDTF 1.2 / DIN SPEC 15800:2022-02"
 
@@ -151,4 +152,5 @@ def validate_gdtf_semantics(root, label):
         if visited != len(roots):
             diagnostics.append(Diagnostic("GDTF_GEOMETRY_REFERENCE_CYCLE",
                 "integrity", label, "GeometryReference graph contains a cycle; finite expansion is impossible"))
+    diagnostics.extend(validate_dmx(fixture, label))
     return diagnostics
