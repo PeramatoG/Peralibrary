@@ -17,7 +17,6 @@ def validate_gltf(path, label=None, allowed=None, declared_animations=None, mvr_
         "path": str(path.resolve()),
         "format": path.suffix.lower().lstrip("."),
         "allowed": None if allowed is None else sorted(str(p.resolve()) for p in allowed),
-        "mvr_geometry": mvr_geometry,
     }
     try:
         if path.is_symlink() or not path.is_file():

@@ -29,10 +29,7 @@ class Budget:
 def stage(archive, directory, budget):
     """Stage only previously integrity-checked files in a private directory."""
     entries = [item for item in archive.infolist() if not item.is_dir()]
-    size = sum(item.file_size for item in entries)
-    if size > budget.remaining:
-        raise ValueError("Cumulative embedded extraction budget exceeded")
-    budget.remaining -= size
+    # The archive's declared size was reserved before its integrity check.
     result = {}
     for item in entries:
         budget.check()

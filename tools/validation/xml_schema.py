@@ -116,6 +116,22 @@ def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None):
     if descriptor is None:
         return [Diagnostic("UNSUPPORTED_FORMAT", "coverage", label,
                            "Format validator not implemented")]
+    from .embedded import Budget, validate_embedded
+    budget = budget or Budget()
+    # Reserve declared decompression work before streaming archive integrity.
+    # This includes nested packages with no model files to stage.
+    try:
+        budget.check()
+        with zipfile.ZipFile(path) as archive:
+            size = sum(item.file_size for item in archive.infolist())
+        if size > budget.remaining:
+            raise ValueError("Cumulative archive decompression budget exceeded")
+        budget.remaining -= size
+    except ValueError as exc:
+        return [Diagnostic("RESOURCE_VALIDATION_LIMIT_OR_READ", "integrity", label, str(exc))]
+    except (OSError, EOFError, RuntimeError, zipfile.BadZipFile):
+        # Let the existing integrity checker produce its usual diagnostic.
+        pass
     diagnostics = inspect_archive(path, descriptor.member, label)
     if diagnostics:
         return diagnostics
@@ -132,6 +148,5 @@ def validate_package(path, label=None, schema_root=SCHEMA_ROOT, budget=None):
         return [Diagnostic("XML_READ", "integrity", internal, str(exc))]
     diagnostics = validate_document(data, descriptor, internal, schema_root)
     if not any(d.severity == "error" for d in diagnostics):
-        from .embedded import validate_embedded
         diagnostics.extend(validate_embedded(path, parse_xml(data), descriptor.kind, label, schema_root, budget))
     return diagnostics
