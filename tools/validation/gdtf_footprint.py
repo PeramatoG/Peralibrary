@@ -1,6 +1,7 @@
-"""Conservative GDTF 1.2 addressing for direct and single-level instances."""
-from collections import Counter, defaultdict
+"""GDTF 1.2 addressing with bounded, bottom-up reference expansion."""
+from collections import defaultdict
 from dataclasses import dataclass, field
+import re
 
 from .diagnostics import Diagnostic
 from .gdtf_dmx import INT_MAX
@@ -10,7 +11,8 @@ Geometry Axis FilterBeam FilterColor FilterGobo FilterShaper Beam
 MediaServerLayer MediaServerCamera MediaServerMaster Display Laser
 GeometryReference WiringObject Inventory Structure Support Magnet
 """.split())
-MAX_WORK = 500_000  # shared byte/instance processing budget per fixture
+MAX_WORK = 500_000
+MAX_REFERENCE_DEPTH = 64
 
 @dataclass
 class Work:
@@ -31,6 +33,14 @@ class Footprint:
     def by_break(self):
         return {br: max(offsets) for br, offsets in sorted(self.addresses.items()) if offsets}
 
+    def as_dict(self, mode):
+        return {"mode": mode.get("Name"), "geometry": mode.get("Geometry"),
+                "complete": self.complete,
+                "breaks": [{"break": br, "footprint": max(offsets),
+                            "occupied_bytes": len(offsets),
+                            "unoccupied_bytes": max(offsets) - len(offsets)}
+                           for br, offsets in sorted(self.addresses.items()) if offsets]}
+
 def geometry_nodes(root, work):
     stack = [root]
     nodes = []
@@ -41,8 +51,27 @@ def geometry_nodes(root, work):
         stack.extend(reversed([child for child in node if child.tag in GEOMETRY_TAGS]))
     return nodes
 
+def mapping_offset(raw):
+    # The normative DMXAddress also admits Universe.Address; the pinned XSD
+    # currently rejects dotted values. Keep the evaluator itself capable.
+    if re.fullmatch(r"[0-9]+\.[0-9]+", raw):
+        universe, address = map(int, raw.split("."))
+        if universe < 1 or not 1 <= address <= 512:
+            raise ValueError("Invalid universe/address")
+        offset = (universe - 1) * 512 + address
+    else:
+        offset = int(raw)
+    if not 1 <= offset <= INT_MAX:
+        raise ValueError("Invalid mapping offset")
+    return offset
+
 def calculate_footprint(fixture, mode, label, work=None):
-    """Return only established byte addresses; no guesses for unresolved modes."""
+    """Expand child definitions before applying each containing reference's mapping.
+
+    Addresses on a reference node itself are local to its containing definition,
+    except Overwrite, which joins the referenced definition's Overwrite group.
+    The latter is a documented interpretation, not an explicit normative example.
+    """
     result = Footprint()
     work = work if work is not None else Work()
     def report(code, message, category="coverage", severity="warning"):
@@ -58,8 +87,6 @@ def calculate_footprint(fixture, mode, label, work=None):
         report(code, message, "semantic", "error")
 
     try:
-        # XSD requires Geometry. Synthetic partial documents used for other
-        # semantic tests may omit it; the footprint is not evaluated then.
         root_name = mode.get("Geometry")
         if root_name is None:
             result.complete = False
@@ -72,39 +99,44 @@ def calculate_footprint(fixture, mode, label, work=None):
         if len(roots[root_name]) != 1:
             geometry_error("GDTF_MODE_GEOMETRY", f"Mode geometry {root_name!r} must resolve uniquely to a top-level geometry")
             return result
-        direct = geometry_nodes(roots[root_name][0], work)
-        direct_names = Counter(n.get("Name") for n in direct if n.tag != "GeometryReference")
-        references = [n for n in direct if n.tag == "GeometryReference"]
-        reference_names = {n.get("Name") for n in references}
 
-        # Cache definition subtrees, not their instances.
+        # Visit definitions once for identity resolution and cycle detection.
         definitions = {}
-        instances = []
-        for ref in references:
-            target = ref.get("Geometry")
-            if len(roots[target]) != 1:
-                unresolved(f"Reference {ref.get('Name')!r} has no unique top-level target")
-                return result
-            if target not in definitions:
-                nodes = geometry_nodes(roots[target][0], work)
-                if any(n.tag == "GeometryReference" for n in nodes):
-                    unresolved("Nested geometry references require further mapping support; no footprint inferred")
-                    return result
-                definitions[target] = Counter(n.get("Name") for n in nodes)
-            instances.append((ref, definitions[target]))
-        reachable = set(direct_names) | reference_names
-        ambiguous = {name for name, count in direct_names.items() if count > 1}
-        for names in definitions.values():
-            work.spend(len(names))
-            reachable.update(names)
-            ambiguous.update(name for name, count in names.items() if count > 1)
+        visiting = set()
+        names = defaultdict(set)
+        def discover(name, depth):
+            work.spend()
+            if depth > MAX_REFERENCE_DEPTH:
+                raise OverflowError("Reference depth budget exceeded")
+            if name in visiting:
+                unresolved(f"GeometryReference cycle at {name!r}")
+                return False
+            if name in definitions:
+                return True
+            if len(roots[name]) != 1:
+                unresolved(f"Reference target {name!r} is missing or ambiguous")
+                return False
+            visiting.add(name)
+            nodes = geometry_nodes(roots[name][0], work)
+            for node in nodes:
+                names[node.get("Name")].add(node)
+                if node.tag == "GeometryReference" and not discover(node.get("Geometry"), depth + 1):
+                    return False
+            visiting.remove(name)
+            definitions[name] = nodes
+            return True
 
+        if not discover(root_name, 0):
+            return result
         channels = defaultdict(list)
         for channel in mode.findall("DMXChannels/DMXChannel"):
             work.spend()
             name = channel.get("Geometry")
-            if name not in reachable:
+            if name not in names:
                 geometry_error("GDTF_CHANNEL_GEOMETRY", f"Channel geometry {name!r} is not reachable in this mode")
+                continue
+            if len(names[name]) != 1:
+                unresolved(f"Channel geometry {name!r} refers to distinct geometry definitions")
                 continue
             raw = channel.get("Offset", "None")
             if raw == "None":
@@ -121,64 +153,74 @@ def calculate_footprint(fixture, mode, label, work=None):
                     or (br != "Overwrite" and not 1 <= br <= INT_MAX)):
                 unresolved("Invalid local offset or break; see local DMX diagnostics")
                 continue
-            if name in reference_names:
-                unresolved(f"Physical channel targets reference node {name!r} directly")
-                continue
-            if name in ambiguous:
-                unresolved(f"Channel geometry name {name!r} is ambiguous within a definition")
-                continue
-            channels[name].append((br, offsets))
+            work.spend(len(offsets))
+            channels[next(iter(names[name]))].extend((br, offset) for offset in offsets)
+
+        # A definition's result consists of local addresses, including child
+        # references already mapped into its local break space. Cache only the
+        # local definition, not the transformed instances.
+        cache = {}
+        def expand(name, depth):
+            work.spend()
+            if depth > MAX_REFERENCE_DEPTH:
+                raise OverflowError("Reference depth budget exceeded")
+            if name in cache:
+                return cache[name]
+            physical = []
+            for node in definitions[name]:
+                own = channels.get(node, ())
+                work.spend(len(own))
+                if node.tag != "GeometryReference":
+                    physical.extend(own)
+                    continue
+                target = expand(node.get("Geometry"), depth + 1)
+                work.spend(len(target))
+                # Numeric channels defined on the reference node belong to
+                # the containing scope, not the referenced definition.
+                physical.extend(item for item in own if item[0] != "Overwrite")
+                source = list(target)
+                source.extend(item for item in own if item[0] == "Overwrite")
+                if not source:
+                    continue
+                source_breaks = sorted({br for br, _ in source if br != "Overwrite"})
+                if any(br == "Overwrite" for br, _ in source):
+                    source_breaks.append("Overwrite")
+                mappings = node.findall("Break")
+                if len(mappings) != len(source_breaks):
+                    unresolved(f"Reference {node.get('Name')!r}: {len(mappings)} Break entries for {len(source_breaks)} source breaks")
+                    continue
+                mapped = {}
+                try:
+                    for br, mapping in zip(source_breaks, mappings):
+                        target_break = int(mapping.get("DMXBreak", "1"))
+                        if not 1 <= target_break <= 255:
+                            raise ValueError("Invalid target break")
+                        mapped[br] = (target_break, mapping_offset(mapping.get("DMXOffset", "1")) - 1)
+                except ValueError:
+                    unresolved(f"Reference {node.get('Name')!r}: unsupported or invalid Break mapping")
+                    continue
+                work.spend(len(source))
+                for br, offset in source:
+                    target_break, delta = mapped[br]
+                    effective = offset + delta
+                    if effective > INT_MAX:
+                        unresolved("Effective address exceeds supported integer range")
+                        break
+                    physical.append((target_break, effective))
+            cache[name] = physical
+            return physical
 
         occupied = defaultdict(set)
         collisions = set()
-        def occupy(br, offsets, delta):
-            work.spend(len(offsets))
-            for offset in offsets:
-                effective = offset + delta
-                if effective > INT_MAX:
-                    unresolved("Effective address exceeds supported integer range")
-                    return
-                if effective in occupied[br]:
-                    collisions.add(br)
-                occupied[br].add(effective)
-
-        for name in sorted(direct_names):
-            for br, offsets in channels.get(name, ()):
-                if br == "Overwrite":
-                    unresolved(f"Overwrite channel {name!r} has no reference mapping")
-                    continue
-                occupy(br, offsets, 0)
-        for ref, names in instances:
-            work.spend(len(names))
-            work.spend(sum(len(channels.get(name, ())) for name in names))
-            physical = [channel for name in names for channel in channels.get(name, ())]
-            if not physical:
+        physical = expand(root_name, 0)
+        work.spend(len(physical))
+        for br, offset in physical:
+            if br == "Overwrite":
+                unresolved("Overwrite channel has no enclosing reference mapping")
                 continue
-            source_breaks = sorted({br for br, _ in physical if br != "Overwrite"})
-            if any(br == "Overwrite" for br, _ in physical):
-                source_breaks.append("Overwrite")
-            mappings = ref.findall("Break")
-            if len(mappings) != len(source_breaks):
-                unresolved(f"Reference {ref.get('Name')!r}: {len(mappings)} Break entries for {len(source_breaks)} source breaks")
-                continue
-            mapped = {}
-            try:
-                for source, mapping in zip(source_breaks, mappings):
-                    target = int(mapping.get("DMXBreak", "1"))
-                    offset = int(mapping.get("DMXOffset", "1"))
-                    if not 1 <= target <= 255 or not 1 <= offset <= INT_MAX:
-                        raise ValueError("Invalid mapping")
-                    mapped[source] = (target, offset - 1)
-            except ValueError:
-                unresolved(f"Reference {ref.get('Name')!r}: unsupported or invalid Break mapping")
-                continue
-            for source, offsets in physical:
-                target, delta = mapped[source]
-                occupy(target, offsets, delta)
-
-        # Overlap may be intentional or indicate a profile issue; do not make
-        # a blanket claim of normative invalidity. Never report a complete
-        # footprint from partially resolved addressing.
+            if offset in occupied[br]:
+                collisions.add(br)
+            occupied[br].add(offset)
         if result.complete:
             result.addresses = dict(occupied)
             for br in sorted(collisions):
@@ -189,12 +231,13 @@ def calculate_footprint(fixture, mode, label, work=None):
         unresolved(str(exc))
     return result
 
-def validate_footprints(fixture, label):
+def validate_footprints(fixture, label, reports=None):
     diagnostics = []
     work = Work()
     for mode in fixture.findall("DMXModes/DMXMode"):
         result = calculate_footprint(fixture, mode, label, work)
         diagnostics.extend(result.diagnostics)
-        if work.remaining < 0:
-            break
+        if reports is not None:
+            reports.append(result.as_dict(mode))
+        # Subsequent modes must be marked incomplete rather than omitted.
     return diagnostics

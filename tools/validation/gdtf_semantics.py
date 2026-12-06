@@ -11,7 +11,7 @@ def effective_function_name(function, index):
     name = function.get("Name")
     return name if name is not None else f"{function.get('Attribute', 'NoFeature')} {index}"
 
-def validate_gdtf_semantics(root, label):
+def validate_gdtf_semantics(root, label, footprint_reports=None):
     """Run after successful structural validation.
 
     These checks cover a subset of the rules identified in the official
@@ -154,5 +154,5 @@ def validate_gdtf_semantics(root, label):
             diagnostics.append(Diagnostic("GDTF_GEOMETRY_REFERENCE_CYCLE",
                 "integrity", label, "GeometryReference graph contains a cycle; finite expansion is impossible"))
     diagnostics.extend(validate_dmx(fixture, label))
-    diagnostics.extend(validate_footprints(fixture, label))
+    diagnostics.extend(validate_footprints(fixture, label, footprint_reports))
     return diagnostics

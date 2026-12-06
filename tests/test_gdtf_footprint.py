@@ -65,10 +65,10 @@ class FootprintTests(unittest.TestCase):
     def test_nested_and_reference_node_channels(self):
         geo = '<Geometry Name="Body">'+ref("P")+'</Geometry><Geometry Name="Pixel">'+ref("Q","Other")+'</Geometry><Beam Name="Other"/>'
         r = calculate(geo,channel("Other",br="Overwrite"))
-        self.assertFalse(r.complete)
-        self.assertEqual(r.by_break,{})
+        self.assertTrue(r.complete)
+        self.assertEqual(r.by_break,{1:1})
         geo = '<Geometry Name="Body">'+ref("P")+'</Geometry><Beam Name="Pixel"/>'
-        self.assertFalse(calculate(geo,channel("P")).complete)
+        self.assertEqual(calculate(geo,channel("P")).by_break,{1:1})
 
     def test_missing_and_unreachable_geometry(self):
         geo = '<Geometry Name="Body"/><Beam Name="Unused"/>'
