@@ -4,7 +4,9 @@ Requires Python 3.12 and Node.js 22. From the repository root:
 
 ```sh
 python -m pip install -r tools/validation/requirements.txt
-npm install --prefix tools/validation --ignore-scripts --no-package-lock --no-audit --no-fund
+cd tools/validation
+npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+cd ../..
 python -m tools.validation catalog
 python -m tools.validation --json repository
 python -m tools.validation asset path/to/file.gdtf
