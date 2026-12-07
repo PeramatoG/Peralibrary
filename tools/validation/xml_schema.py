@@ -9,6 +9,7 @@ import zlib
 from lxml import etree
 
 from .diagnostics import Diagnostic
+from .schema_reconciliation import structure_schema, STRUCTURE_RULE
 from .gdtf_semantics import validate_gdtf_semantics
 from .mvr_semantics import validate_mvr_semantics
 from .safety import inspect_archive, MAX_ARCHIVE, MAX_ENTRIES
@@ -45,7 +46,7 @@ def parse_xml(data):
         raise ValueError("DOCTYPE declarations are forbidden by library safety policy")
     return root
 
-def load_schema(descriptor, schema_root=SCHEMA_ROOT):
+def load_schema(descriptor, schema_root=SCHEMA_ROOT, reconcile_structure=False):
     data = (schema_root / descriptor.path).read_bytes()
     if hashlib.sha256(data).hexdigest() != descriptor.sha256:
         raise ValueError(f"Official schema checksum mismatch: {descriptor.path}")
@@ -53,6 +54,8 @@ def load_schema(descriptor, schema_root=SCHEMA_ROOT):
     ns = {"xs": "http://www.w3.org/2001/XMLSchema"}
     if root.xpath("//xs:include | //xs:import | //xs:redefine", namespaces=ns):
         raise ValueError("External schema dependencies are not supported")
+    if reconcile_structure:
+        return structure_schema(root, descriptor)
     return etree.XMLSchema(root)
 
 def document_version(root, descriptor):
@@ -101,11 +104,37 @@ def validate_document(data, descriptor, label, schema_root=SCHEMA_ROOT, footprin
         target = ".".join(map(str, descriptor.version))
         error("VERSION_UNSUPPORTED", "coverage", f"Only {descriptor.kind.upper()} {target} is targeted; not a claim that other versions are invalid")
         return diagnostics
-    if not validator.validate(root):
-        for issue in validator.error_log:
+    raw_valid = validator.validate(root)
+    raw_issues = list(validator.error_log)
+    # Scope the alternate schema to actual standard Structure nodes.
+    # Run even when the official XSD passes, to reject the inherited
+    # Geometry/Break attributes/children which the prose does not define.
+    uses_structure = descriptor.kind == "gdtf" and any(
+        True for _ in root.iter("Structure"))
+    if uses_structure:
+        try:
+            effective = load_schema(descriptor, schema_root, reconcile_structure=True)
+        except (OSError, ValueError, etree.LxmlError) as exc:
+            error("SCHEMA_LOAD", "tooling", str(exc))
+            return diagnostics
+        if not effective.validate(root):
+            for issue in effective.error_log:
+                error("XSD_VALIDATION", "schema",
+                      f"Specification-aligned XSD ({STRUCTURE_RULE}); line {issue.line}, {issue.path or '/'}: {issue.message}")
+            return diagnostics
+        if not raw_valid:
+            for issue in raw_issues:
+                diagnostics.append(Diagnostic(
+                    STRUCTURE_RULE, "compatibility", label,
+                    f"Official XSD {REVISION}; line {issue.line}, {issue.path or '/'}: {issue.message}; "
+                    "document passes the narrowly corrected Structure schema (GDTF 1.2 Tables 34, 53)",
+                    "warning"))
+    elif not raw_valid:
+        for issue in raw_issues:
             error("XSD_VALIDATION", "schema",
                   f"Official XSD {REVISION}; line {issue.line}, {issue.path or '/'}: {issue.message}")
-    elif descriptor.kind == "gdtf":
+        return diagnostics
+    if descriptor.kind == "gdtf":
         diagnostics.extend(validate_gdtf_semantics(root, label, footprint_reports))
     elif descriptor.kind == "mvr":
         diagnostics.extend(validate_mvr_semantics(root, label))

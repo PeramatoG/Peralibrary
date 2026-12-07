@@ -9,3 +9,6 @@ build/
 validation-reports/
 .DS_Store
 Thumbs.db
+
+# Private candidate workspace; never force-add unreviewed files.
+/workspace/

@@ -7,6 +7,8 @@ python -m pip install -r tools/validation/requirements.txt
 cd tools/validation
 npm install --ignore-scripts --no-package-lock --no-audit --no-fund
 cd ../..
+python -m tools.validation folder workspace
+python -m tools.validation prepare workspace/asset-draft.json
 python -m tools.validation catalog
 python -m tools.validation --json repository
 python -m tools.validation asset path/to/file.gdtf
@@ -15,13 +17,13 @@ python -m tools.validation --json asset path/to/model.glb
 python -m unittest discover -s tests -v
 ```
 
-Read-only and offline after installation. Exit 0: selected checks passed; 1: diagnostic error; 2: invalid arguments. JSON reports diagnostic code, category, severity, path and message. A pass does not establish full standards conformance.
+Read-only and offline after installation. See [maintenance guide](../../docs/maintenance.md). The prepare command emits a draft JSON object and review fingerprint, never writes the catalog or approves a resource. Exit 0: selected checks passed; 1: diagnostic error; 2: invalid arguments. JSON reports diagnostic code, category, severity, path and message. A pass does not establish full standards conformance.
 
 ## Coverage
 
 - Catalog JSON Schema, unique IDs/versions, references, file roles, paths, SHA-256, sizes, notices and unlisted resources.
 - GDTF/MVR ZIP integrity and safety, required XML entries, bounded XML parsing, DTD rejection and external resource denial.
-- Official pinned GDTF 1.2 and MVR 1.6 XSD validation; [provenance](../../schemas/PROVENANCE.md). Other versions are reported as unsupported coverage.
+- Official pinned GDTF 1.2 and MVR 1.6 XSD validation, with [explicit specification reconciliation](../../docs/schema-discrepancies.md); [provenance](../../schemas/PROVENANCE.md). Other versions are reported as unsupported coverage.
 - Selected GDTF semantic, local DMX and nested footprint checks: [coverage](../../docs/gdtf-semantic-coverage.md).
 - Selected MVR semantic checks: [coverage](../../docs/mvr-semantic-coverage.md).
 - Standalone GLB/glTF: [Khronos Validator 2.0.0-dev.3.10](https://github.com/KhronosGroup/glTF-Validator), local safe dependencies, catalog allowlist and declared animation names. No severity overrides.
