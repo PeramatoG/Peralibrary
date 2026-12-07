@@ -1,0 +1,15 @@
+# Maintaining the library
+
+This repository is a curated resource collection. The Python helpers are for local review and CI, not a separate editor or a full conformance product. Use existing modeling and design applications for resource creation and visual/functional inspection.
+
+1. Clone the repository and install dependencies as described in [validation](../tools/validation/README.md).
+2. Keep original downloads and drafts outside Git history, for example in the ignored workspace/ directory. Never push unreviewed resources to public branches.
+3. Run `python -m tools.validation --json folder workspace` or `python -m tools.validation asset "workspace/model.gdtf"`. Review failures, coverage and warnings. Folder scans supported standalone formats recursively; skipped files are listed, not certified.
+4. Edit a copy using existing tools. For GDTF retain valid authored content, record standard Revisions, and check dimensions, origin, magnets, material and SVG where applicable. Do not treat a format conversion as a change in redistribution rights. Confirm the final resource's rights and evidence before placing it in a public commit.
+5. Review the final asset in a real application, recording its version and operation. Check interchange and appearance when relevant. Truss magnets are snapping points, not load or compatibility certification.
+6. Place the reviewed files in a version-specific directory such as assets/rigging/fantek/fk40q-h-100/1.0.0/. Use catalog/schema.json as the manifest contract. The portable filename alphabet permits @ for manufacturer/model filenames. Write a local draft asset object with all required metadata; file records initially need only path and role. Run `python -m tools.validation prepare workspace/asset-draft.json`. This prints the filled asset and its review fingerprint; it neither changes the index nor approves anything.
+7. Add the emitted asset object to catalog/index.json. Run `python -m tools.validation --json catalog` to obtain diagnostics with warning_sha256 values (repository-relative paths). Fix errors; coverage gaps block publication. For a justified compatibility/quality warning, record its exact hash and reason in review.approval. Record human confirmations, reviewer, policy_version and asset_sha256; recalculate with prepare after changing metadata, not after attaching approval. Do not invent license evidence or test outcomes.
+8. Run `python -m tools.validation repository` and `python -m unittest discover -s tests -v`. Commit only reviewed resources, their catalog entries and notices. Open a PR; both Windows and Linux CI must pass. Manual Actions runs are also available.
+9. For corrections, retain the asset ID and add a new version with distinct payload paths; update pack references intentionally. Do not overwrite an existing version. CI compares the catalog against the PR base, allowing review-only changes and takedowns. It does not prevent reuse of a removed historical version; maintainers must check history.
+
+No application-specific metadata is required. No automatic upload, repair, license approval or publication is performed by these tools.
