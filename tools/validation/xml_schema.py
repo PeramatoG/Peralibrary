@@ -72,6 +72,8 @@ def verify_schemas(schema_root=SCHEMA_ROOT):
     for descriptor in SCHEMAS.values():
         try:
             load_schema(descriptor, schema_root)
+            if descriptor.kind == 'gdtf':
+                load_schema(descriptor, schema_root, reconcile_structure=True)
         except (OSError, ValueError, etree.LxmlError) as exc:
             diagnostics.append(Diagnostic("SCHEMA_LOAD", "tooling", descriptor.path, str(exc)))
     return diagnostics
